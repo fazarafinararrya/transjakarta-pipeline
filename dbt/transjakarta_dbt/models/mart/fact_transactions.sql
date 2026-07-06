@@ -1,5 +1,6 @@
 -- Fact table: cleaning bertingkat
 -- TAHAP 1: isi stops | TAHAP 2: enrich corridor | TAHAP 3: imputasi payAmount
+-- Tiap baris juga dikasih quality flag: nandain data asli vs hasil perbaikan
 
 WITH base AS (
     SELECT * FROM {{ ref('stg_transjakarta') }}
@@ -126,7 +127,27 @@ SELECT
         WHEN e.final_corridorID LIKE 'JAK%' THEN 0          -- Mikrotrans gratis
         WHEN e.final_corridorName LIKE '%Rusun%' THEN 0     -- Rute Rusun gratis
         ELSE COALESCE(td.tarif, 3500)                        -- tarif dominan, atau default 3500
-    END AS payAmount
+    END AS payAmount,
+
+    -- QUALITY FLAGS: audit trail, nandain data asli vs hasil perbaikan
+    -- corridor: apakah rute-nya asli, hasil tebakan, atau nggak ketebak
+    CASE
+        WHEN e.corridorID IS NOT NULL THEN 'original'
+        WHEN e.final_corridorID != 'UNKNOWN' THEN 'imputed'
+        ELSE 'unknown'
+    END AS corridor_status,
+
+    -- payment: apakah tarif-nya asli atau hasil imputasi
+    CASE
+        WHEN e.payAmount IS NOT NULL THEN 'original'
+        ELSE 'imputed'
+    END AS payment_status,
+
+    -- trip: apakah perjalanan lengkap (ada tap out) atau nggak
+    CASE
+        WHEN e.tapOutTime IS NOT NULL THEN 'complete'
+        ELSE 'incomplete'
+    END AS trip_status
 
 FROM enriched e
 LEFT JOIN tarif_dominan td ON e.final_corridorName = td.corridorName
