@@ -229,3 +229,7 @@ data/
 
 # Great Expectations
 gx/uncommitted/
+
+# Airflow runtime
+airflow/logs/
+airflow/plugins/
